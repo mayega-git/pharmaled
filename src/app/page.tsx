@@ -2,13 +2,14 @@
 import { useRef, useState } from "react";
 import EditorView from "@/components/EditorView";
 import PatternsView from "@/components/PatternsView";
+import EnseigneView from "@/components/EnseigneView";
 import ExportView from "@/components/ExportView";
 import { useProject } from "@/hooks/useProject";
 import { parseProject, serializeProject } from "@/lib/project";
 import { downloadBlob } from "@/lib/exporter";
 import { encodeFrames, IMAGE_COUNT } from "@/lib/encoder";
 
-type Tab = "dessin" | "motifs" | "export";
+type Tab = "dessin" | "motifs" | "export" | "enseigne";
 
 export default function Home() {
   const { state, dispatch } = useProject();
@@ -53,6 +54,7 @@ export default function Home() {
               ["dessin", "✎ Dessin & animation"],
               ["motifs", "✚ Motifs prédéfinis"],
               ["export", "⬇ Export EPROM"],
+              ["enseigne", "◈ Enseigne RGB"],
             ] as const
           ).map(([k, label]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? " active" : ""}`} onClick={() => setTab(k)}>
@@ -97,6 +99,7 @@ export default function Home() {
         {tab === "dessin" && <EditorView state={state} dispatch={dispatch} />}
         {tab === "motifs" && <PatternsView state={state} dispatch={dispatch} onDone={() => setTab("dessin")} />}
         {tab === "export" && <ExportView state={state} dispatch={dispatch} />}
+        {tab === "enseigne" && <EnseigneView />}
       </main>
 
       <footer className="footer muted small">
