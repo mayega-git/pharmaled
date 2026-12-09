@@ -8,6 +8,7 @@ import { useCallback, useEffect, useReducer } from "react";
 import { Frame, cloneFrame, createFrame, clampRepeat } from "@/lib/matrix";
 import { DEFAULT_ENCODER_CONFIG, EncoderConfig } from "@/lib/encoder";
 import type { PatternFrame } from "@/lib/patterns";
+import { DEFAULT_CLOCK_HZ } from "@/lib/project";
 
 export interface ProjectState {
   frames: Frame[];
@@ -43,7 +44,7 @@ function initial(): ProjectState {
     frames: [createFrame()],
     current: 0,
     encoder: DEFAULT_ENCODER_CONFIG,
-    clockHz: 512,
+    clockHz: DEFAULT_CLOCK_HZ,
     past: [],
     future: [],
   };
@@ -152,7 +153,7 @@ export function useProject() {
           type: "load",
           frames: d.frames.map((f: { rows: number[]; repeat: number }) => createFrame(f.rows, f.repeat)),
           encoder: { ...DEFAULT_ENCODER_CONFIG, ...(d.encoder ?? {}) },
-          clockHz: typeof d.clockHz === "number" ? d.clockHz : 512,
+          clockHz: typeof d.clockHz === "number" ? d.clockHz : DEFAULT_CLOCK_HZ,
         });
     } catch {
       /* données corrompues : on ignore */
