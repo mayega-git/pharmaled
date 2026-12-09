@@ -247,3 +247,7 @@ legend { color: var(--muted); font-size: 0.8rem; padding: 0 0.4rem; text-transfo
   .tab { white-space: nowrap; }
   .top-actions { order: 2; }
 }
+.saved-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.saved-list li { display: flex; align-items: center; gap: 0.5rem; }
+.saved-list li .pattern-card { flex: 1; }
+.saved-list li.selected .pattern-card { border-color: var(--accent); background: #17291f; }

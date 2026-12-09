@@ -5,6 +5,7 @@ import LedMatrixEditor from "./LedMatrixEditor";
 import FrameTimeline from "./FrameTimeline";
 import AnimationPlayer from "./AnimationPlayer";
 import RowBytes from "./RowBytes";
+import SavePatternPanel from "./SavePatternPanel";
 import { IMAGE_BYTES } from "@/lib/encoder";
 import { MAX_REPEAT, ROW_MASK, MATRIX_SIZE, invertRows, mirrorHorizontal, mirrorVertical, shiftRows, emptyRows, countOn } from "@/lib/matrix";
 import type { ProjectAction, ProjectState } from "@/hooks/useProject";
@@ -160,6 +161,8 @@ export default function EditorView({ state, dispatch }: Props) {
           </button>
           <p className="muted small">{countOn(rows)} LED allumées sur cette frame.</p>
         </section>
+
+        <SavePatternPanel frames={state.frames} current={state.current} />
 
         {activeRow !== null && (
           <section className="panel">

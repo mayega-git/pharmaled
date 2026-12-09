@@ -36,7 +36,7 @@ function Apercu({ banque, w, h }: { banque: Banque; w: number; h: number }) {
 }
 
 export default function EnseigneView() {
-  const [nom, setNom] = useState<ConfigName>("maquette");
+  const [nom, setNom] = useState<ConfigName>("maquette32");
   const cfg = useMemo(() => makeConfig(nom), [nom]);
   const [remplacements, setRemplacements] = useState<Record<number, Remplacement>>({});
   const [banques, setBanques] = useState<(Banque | null)[]>([]);

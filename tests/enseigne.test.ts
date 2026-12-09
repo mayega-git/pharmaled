@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import {
   BANQUES, CONFIG_NAMES, besoinCanvas, encoderImage, genererBanque, makeConfig, newImg, put, simuler, Grid,
 } from "@/lib/enseigne";
@@ -67,5 +69,15 @@ describe("enseigne : banques", () => {
     expect(banque.vues[0][0]).toBe(1);
     expect(banque.vues[1][0]).toBe(0);
     expect(banque.vues[62][0]).toBe(1);
+  });
+});
+
+describe("enseigne : fichier de référence", () => {
+  it("maquette32, banque 1 = eprom1_ouvert_24h_2764.bin octet pour octet", () => {
+    const attendu = new Uint8Array(readFileSync(path.resolve(__dirname, "../eprom1_ouvert_24h_2764.bin")));
+    const banque = genererBanque(makeConfig("maquette32"), 1);
+    expect(banque.fichier).toBe("eprom1_ouvert_24h_2764.bin");
+    expect(banque.erreurs).toBe(0);
+    expect(Buffer.from(banque.mem).equals(Buffer.from(attendu))).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
-/** Onglet « Motifs prédéfinis » : croix, mot PHARMACIE, message défilant. */
-import { useMemo, useState } from "react";
+/** Onglet « Motifs prédéfinis » : croix, mot PHARMACIE, message défilant, et motifs enregistrés. */
+import { useEffect, useMemo, useState } from "react";
 import AnimationPlayer from "./AnimationPlayer";
 import MatrixCanvas from "./MatrixCanvas";
 import CapacityBar from "./CapacityBar";
@@ -19,9 +19,10 @@ import {
 import { normalizeText, hasGlyph } from "@/lib/font";
 import { clampRepeat, MAX_REPEAT } from "@/lib/matrix";
 import { IMAGE_COUNT } from "@/lib/encoder";
+import { SavedPattern, deletePattern, loadLibrary, savePattern, slugify } from "@/lib/library";
 import type { ProjectAction, ProjectState } from "@/hooks/useProject";
 
-type Kind = "croix" | "mot" | "defilant";
+type Kind = "croix" | "mot" | "defilant" | "perso";
 
 interface Props {
   state: ProjectState;
@@ -34,12 +35,32 @@ export default function PatternsView({ state, dispatch, onDone }: Props) {
   const [cross, setCross] = useState<CrossOptions>(DEFAULT_CROSS);
   const [word, setWord] = useState<WordOptions>(DEFAULT_WORD);
   const [scroll, setScroll] = useState<ScrollOptions>(DEFAULT_SCROLL);
+  const [library, setLibrary] = useState<SavedPattern[]>([]);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [libError, setLibError] = useState<string | null>(null);
+  const [saveName, setSaveName] = useState("");
+  const [saveInfo, setSaveInfo] = useState<string | null>(null);
+  const run = async (op: () => Promise<SavedPattern[]>) => {
+    try {
+      setLibrary(await op());
+      setLibError(null);
+      return true;
+    } catch (e) {
+      setLibError((e as Error).message);
+      return false;
+    }
+  };
+  useEffect(() => {
+    run(loadLibrary);
+  }, []);
+  const saved = library.find((p) => p.id === savedId) ?? library[library.length - 1];
 
   const frames: PatternFrame[] = useMemo(() => {
     if (kind === "croix") return crossFrames(cross);
     if (kind === "mot") return wordFrames(word);
+    if (kind === "perso") return saved?.frames ?? [];
     return scrollFrames(scroll);
-  }, [kind, cross, word, scroll]);
+  }, [kind, cross, word, scroll, saved]);
 
   const slices = frames.reduce((s, f) => s + f.repeat, 0);
   const bytes = slices;
@@ -86,6 +107,7 @@ export default function PatternsView({ state, dispatch, onDone }: Props) {
             ["croix", "✚", "Croix de pharmacie", "Croix générée automatiquement, fixe ou animée"],
             ["mot", "P", "Mot PHARMACIE", "Une lettre par frame, apparition successive"],
             ["defilant", "⇠", "Message défilant", "Texte libre défilant horizontalement"],
+            ["perso", "★", `Mes motifs (${library.length})`, "Motifs enregistrés depuis l’onglet Dessin"],
           ] as const
         ).map(([k, icon, title, desc]) => (
           <button key={k} className={`pattern-card${kind === k ? " selected" : ""}`} onClick={() => setKind(k)}>
@@ -99,6 +121,43 @@ export default function PatternsView({ state, dispatch, onDone }: Props) {
       </nav>
 
       <section className="panel pattern-options">
+        {kind === "perso" && (
+          <>
+            <h3>Mes motifs</h3>
+            {library.length === 0 ? (
+              <p className="muted small">
+                Aucun motif enregistré. Dans l’onglet <b>Dessin &amp; animation</b>, dessinez vos frames puis utilisez le
+                panneau <b>Enregistrer comme motif</b> (à droite).
+              </p>
+            ) : (
+              <ul className="saved-list">
+                {[...library].reverse().map((p) => (
+                  <li key={p.id} className={p.id === saved?.id ? "selected" : ""}>
+                    <button className="pattern-card" onClick={() => setSavedId(p.id)}>
+                      <MatrixCanvas rows={p.frames[0].rows} size={40} />
+                      <span>
+                        <b>{p.name}</b>
+                        <small>
+                          {p.frames.length} frame(s) · {p.frames.reduce((s, f) => s + f.repeat, 0)} image(s) ·{" "}
+                          {new Date(p.savedAt).toLocaleString()}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      className="btn small"
+                      title="Supprimer ce motif"
+                      onClick={async () => {
+                        if (await run(() => deletePattern(p.id)) && p.id === savedId) setSavedId(null);
+                      }}
+                    >
+                      Supprimer
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
         {kind === "croix" && (
           <>
             <h3>Croix de pharmacie</h3>
@@ -207,13 +266,13 @@ export default function PatternsView({ state, dispatch, onDone }: Props) {
 
       <section className="panel pattern-preview">
         <h3>Prévisualisation</h3>
-        <AnimationPlayer key={kind} frames={frames} clockHz={state.clockHz} size={224} autoPlay />
+        <AnimationPlayer key={kind === "perso" ? `perso-${saved?.id}` : kind} frames={frames} clockHz={state.clockHz} size={224} autoPlay />
         <p className="muted small">
           {frames.length} frame(s) · {slices} image(s) de 128 octets
         </p>
         <CapacityBar used={bytes} capacity={capacity} label="Ce motif seul" />
         <CapacityBar used={bytes + existing} capacity={capacity} label="Si ajouté à l’animation actuelle" />
-        {bytes > capacity && (
+        {bytes > capacity && kind !== "perso" && (
           <button className="btn" onClick={autoFit} title="Réduit les répétitions (puis augmente le pas de défilement) pour tenir dans une EPROM">
             Ajuster automatiquement pour tenir en mémoire
           </button>
@@ -233,6 +292,25 @@ export default function PatternsView({ state, dispatch, onDone }: Props) {
           </button>
         </div>
         <p className="muted small">Les frames générées restent modifiables dans l’onglet Dessin.</p>
+        {kind !== "perso" && (
+          <div className="btn-row">
+            <input type="text" value={saveName} maxLength={40} placeholder="Nom du motif" onChange={(e) => setSaveName(e.target.value)} />
+            <button
+              className="btn"
+              disabled={!saveName.trim() || frames.length === 0}
+              onClick={async () => {
+                if (await run(() => savePattern(saveName, frames))) {
+                  setSaveInfo(`Enregistré dans motifs/${slugify(saveName)}.json`);
+                  setSaveName("");
+                }
+              }}
+            >
+              Enregistrer dans Mes motifs
+            </button>
+          </div>
+        )}
+        {saveInfo && <p className="muted small">{saveInfo}</p>}
+        {libError && <p className="error-text">{libError}</p>}
         {frames.length > 1 && frames.length <= 40 && (
           <div className="mini-strip">
             {frames.map((f, i) => (

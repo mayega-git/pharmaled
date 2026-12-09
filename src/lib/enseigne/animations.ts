@@ -30,6 +30,11 @@ const POLICE: Record<string, string[]> = {
   U: ["#   #", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "],
   V: ["#   #", "#   #", "#   #", "#   #", "#   #", " # # ", "  #  "],
   "!": ["  #  ", "  #  ", "  #  ", "  #  ", "  #  ", "     ", "  #  "],
+  "J": ["  ###", "    #", "    #", "    #", "    #", "#   #", " ### "],
+  "2": [" ### ", "#   #", "    #", "   # ", "  #  ", " #   ", "#####"],
+  "4": ["   # ", "  ## ", " # # ", "#  # ", "#####", "   # ", "   # "],
+  "7": ["#####", "    #", "   # ", "  #  ", " #   ", " #   ", " #   "],
+  "/": ["    #", "    #", "   # ", "  #  ", " #   ", "#    ", "#    "],
   " ": Array(7).fill("     "),
 };
 
@@ -109,7 +114,7 @@ function bandeau(cfg: EnseigneConfig, k: number, n: number, texte: string, coule
   return img;
 }
 
-const animOuvert: Animation = (cfg, k, n) => bandeau(cfg, k, n, "OUVERT", VERT, () => VERT);
+const animOuvert: Animation = (cfg, k, n) => bandeau(cfg, k, n, "OUVERT 24H/24 7J/7", VERT, () => VERT);
 
 const animGarde: Animation = (cfg, k, n) =>
   bandeau(cfg, k, n, cfg.h >= 64 ? "DE GARDE" : "GARDE", JAUNE, (k) => (idiv(k, 4) % 2 ? VERT : ROUGE));
@@ -327,7 +332,7 @@ const animMire: Animation = (cfg, k) => {
   return img;
 };
 
-export const BANQUES = ["croix", "ouvert", "garde", "arc_en_ciel", "colombe", "serpent", "enchainement", "mire"] as const;
+export const BANQUES = ["croix", "ouvert_24h", "garde", "arc_en_ciel", "colombe", "serpent", "enchainement", "mire"] as const;
 
 export const ANIMATIONS: Animation[] = [
   animCroix, animOuvert, animGarde, animArc, animColombe, animSerpent, animEnchainement, animMire,
