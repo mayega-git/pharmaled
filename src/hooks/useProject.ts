@@ -1,19 +1,17 @@
 "use client";
 /**
  * État global de l'application : liste ordonnée des frames, frame courante,
- * configuration d'encodage et fréquence d'horloge (pour la prévisualisation).
+ * et fréquence d'horloge (pour la prévisualisation).
  * Persisté dans le localStorage du navigateur.
  */
-import { useCallback, useEffect, useReducer } from "react";
+import { useEffect, useReducer } from "react";
 import { Frame, cloneFrame, createFrame, clampRepeat } from "@/lib/matrix";
-import { DEFAULT_ENCODER_CONFIG, EncoderConfig } from "@/lib/encoder";
 import type { PatternFrame } from "@/lib/patterns";
 import { DEFAULT_CLOCK_HZ } from "@/lib/project";
 
 export interface ProjectState {
   frames: Frame[];
   current: number;
-  encoder: EncoderConfig;
   clockHz: number;
   past: Frame[][];
   future: Frame[][];
@@ -30,8 +28,7 @@ export type ProjectAction =
   | { type: "setAllRepeat"; repeat: number }
   | { type: "replaceAll"; frames: PatternFrame[] }
   | { type: "append"; frames: PatternFrame[] }
-  | { type: "load"; frames: Frame[]; encoder: EncoderConfig; clockHz: number }
-  | { type: "encoder"; patch: Partial<EncoderConfig> }
+  | { type: "load"; frames: Frame[]; clockHz: number }
   | { type: "clock"; hz: number }
   | { type: "undo" }
   | { type: "redo" };
@@ -43,7 +40,6 @@ function initial(): ProjectState {
   return {
     frames: [createFrame()],
     current: 0,
-    encoder: DEFAULT_ENCODER_CONFIG,
     clockHz: DEFAULT_CLOCK_HZ,
     past: [],
     future: [],
@@ -68,7 +64,7 @@ function reducer(s: ProjectState, a: ProjectAction): ProjectState {
       return { ...s, current: Math.max(0, Math.min(s.frames.length - 1, a.index)) };
     case "add": {
       const f = [...s.frames];
-      const repeat = s.frames[s.current]?.repeat ?? 32;
+      const repeat = s.frames[s.current]?.repeat ?? 8;
       f.splice(s.current + 1, 0, createFrame(undefined, repeat));
       return withFrames(s, f, s.current + 1);
     }
@@ -109,9 +105,7 @@ function reducer(s: ProjectState, a: ProjectAction): ProjectState {
       return withFrames(s, f, s.frames.length);
     }
     case "load":
-      return { ...withFrames(s, a.frames, 0), past: [], future: [], encoder: a.encoder, clockHz: a.clockHz };
-    case "encoder":
-      return { ...s, encoder: { ...s.encoder, ...a.patch } };
+      return { ...withFrames(s, a.frames, 0), past: [], future: [], clockHz: a.clockHz };
     case "clock":
       return { ...s, clockHz: Math.max(1, Math.min(1_000_000, a.hz || 1)) };
     case "undo": {
@@ -152,7 +146,6 @@ export function useProject() {
         dispatch({
           type: "load",
           frames: d.frames.map((f: { rows: number[]; repeat: number }) => createFrame(f.rows, f.repeat)),
-          encoder: { ...DEFAULT_ENCODER_CONFIG, ...(d.encoder ?? {}) },
           clockHz: typeof d.clockHz === "number" ? d.clockHz : DEFAULT_CLOCK_HZ,
         });
     } catch {
@@ -167,7 +160,6 @@ export function useProject() {
           STORAGE_KEY,
           JSON.stringify({
             frames: state.frames.map((f) => ({ rows: f.rows, repeat: f.repeat })),
-            encoder: state.encoder,
             clockHz: state.clockHz,
           }),
         );
@@ -176,9 +168,7 @@ export function useProject() {
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [state.frames, state.encoder, state.clockHz]);
+  }, [state.frames, state.clockHz]);
 
-  const resetEncoder = useCallback(() => dispatch({ type: "encoder", patch: DEFAULT_ENCODER_CONFIG }), []);
-
-  return { state, dispatch, resetEncoder };
+  return { state, dispatch };
 }

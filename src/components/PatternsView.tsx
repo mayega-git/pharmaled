@@ -17,6 +17,8 @@ import {
   wordFrames,
 } from "@/lib/patterns";
 import { normalizeText, hasGlyph } from "@/lib/font";
+import { clampRepeat, MAX_REPEAT } from "@/lib/matrix";
+import { IMAGE_COUNT } from "@/lib/encoder";
 import type { ProjectAction, ProjectState } from "@/hooks/useProject";
 
 type Kind = "croix" | "mot" | "defilant";
@@ -40,13 +42,13 @@ export default function PatternsView({ state, dispatch, onDone }: Props) {
   }, [kind, cross, word, scroll]);
 
   const slices = frames.reduce((s, f) => s + f.repeat, 0);
-  const bytes = slices * 8;
-  const capacity = 2 ** state.encoder.addressBits;
-  const existing = state.frames.reduce((s, f) => s + f.repeat, 0) * 8;
+  const bytes = slices;
+  const capacity = IMAGE_COUNT;
+  const existing = state.frames.reduce((s, f) => s + f.repeat, 0);
 
   /** Réduit la durée (et si besoin augmente le pas) pour que le motif tienne dans la mémoire. */
   const autoFit = () => {
-    const maxSlices = capacity / 8;
+    const maxSlices = capacity;
     const fit = (n: number) => Math.max(1, Math.floor(maxSlices / Math.max(1, n)));
     if (kind === "croix") setCross({ ...cross, repeat: Math.min(cross.repeat, fit(crossFrames({ ...cross, repeat: 1 }).length)) });
     else if (kind === "mot") {
@@ -207,7 +209,7 @@ export default function PatternsView({ state, dispatch, onDone }: Props) {
         <h3>Prévisualisation</h3>
         <AnimationPlayer key={kind} frames={frames} clockHz={state.clockHz} size={224} autoPlay />
         <p className="muted small">
-          {frames.length} frame(s) · {slices} tranche(s) de 8 lignes
+          {frames.length} frame(s) · {slices} image(s) de 128 octets
         </p>
         <CapacityBar used={bytes} capacity={capacity} label="Ce motif seul" />
         <CapacityBar used={bytes + existing} capacity={capacity} label="Si ajouté à l’animation actuelle" />
@@ -247,7 +249,7 @@ function RepeatField({ value, onChange }: { value: number; onChange: (v: number)
   return (
     <label className="field">
       Répétitions par frame (durée)
-      <input type="number" min={1} max={512} value={value} onChange={(e) => onChange(Math.max(1, Math.min(512, Number(e.target.value) || 1)))} />
+      <input type="number" min={1} max={MAX_REPEAT} value={value} onChange={(e) => onChange(clampRepeat(Number(e.target.value)))} />
     </label>
   );
 }

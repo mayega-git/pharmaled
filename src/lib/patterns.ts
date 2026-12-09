@@ -33,7 +33,7 @@ export const DEFAULT_CROSS: CrossOptions = {
   margin: 0,
   style: "plein",
   animation: "statique",
-  repeat: 32,
+  repeat: 8,
 };
 
 /** Croix centrée sur la matrice 16×16. */
@@ -120,7 +120,7 @@ export interface WordOptions {
 export const DEFAULT_WORD: WordOptions = {
   word: "PHARMACIE",
   scale: 2,
-  repeat: 32,
+  repeat: 4,
   blankBetween: false,
   endWithCross: false,
 };
@@ -168,8 +168,8 @@ export interface ScrollOptions {
 export const DEFAULT_SCROLL: ScrollOptions = {
   text: "PHARMACIE",
   scale: 2,
-  step: 1,
-  repeat: 4,
+  step: 4,
+  repeat: 1,
   direction: "gauche",
   fullPass: true,
   yOffset: null,

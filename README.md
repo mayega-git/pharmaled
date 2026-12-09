@@ -1,10 +1,10 @@
 # PharmaLED
 
-Application web (Next.js + TypeScript) pour concevoir les motifs et animations d'un feu de pharmacie à matrice LED 16×16 (quatre matrices 8×8) et générer les fichiers binaires de ses **quatre EPROM 27C64**.
+Application web (Next.js + TypeScript) pour concevoir les motifs et animations d'un feu de pharmacie à matrice LED 16×16 (quatre matrices 8×8) et générer le fichier binaire de son **EPROM 2764** unique.
 
 Tout fonctionne localement dans le navigateur : dessin, génération des frames, encodage et création du ZIP. Aucun serveur ni base de données n'est nécessaire.
 
-> ⚠️ **Le format binaire par défaut n'a pas été validé sur le montage réel.** Il a été déduit du schéma Proteus du rapport de projet (voir [docs/FORMAT_BINAIRE.md](docs/FORMAT_BINAIRE.md)). Vérifiez la polarité, le sens des colonnes, l'ordre des lignes, la broche A12 et l'affectation EPROM ↔ matrice avant de programmer des composants. Tous ces points se règlent dans l'onglet **Export EPROM**.
+Le format binaire est décrit dans [docs/FORMAT_BINAIRE.md](docs/FORMAT_BINAIRE.md).
 
 ---
 
@@ -37,13 +37,13 @@ L'application comporte trois onglets. Le projet est sauvegardé automatiquement 
 2. Cliquez sur le bouton **L1…L16** d'une ligne (ou utilisez ↑ / ↓) pour la sélectionner.
 3. Les autres lignes deviennent grisées et verrouillées.
 4. Cliquez sur les LED de la ligne active pour les allumer / éteindre (un glisser allume ou éteint plusieurs LED d'un coup). Plusieurs LED peuvent être allumées sur une même ligne.
-5. Le rendu se met à jour immédiatement, ainsi que le panneau **Octets générés** qui montre la valeur exacte écrite dans chaque EPROM pour la ligne active.
+5. Le rendu se met à jour immédiatement, ainsi que le panneau **Octets générés** qui montre les 16 octets de la ligne mémoire contenant la ligne active.
 
 Outils supplémentaires : tout allumer / éteindre / inverser la ligne, copier la ligne du dessus, effacer, négatif, miroirs et décalages de la frame entière, annuler / rétablir (Ctrl+Z / Ctrl+Y).
 
-**Frames** (bandeau du bas) : nouvelle frame, dupliquer, déplacer ◀ ▶, supprimer, cliquer sur une vignette pour l'éditer. L'ordre du bandeau est l'ordre d'écriture dans les EPROM.
+**Frames** (bandeau du bas) : nouvelle frame, dupliquer, déplacer ◀ ▶, supprimer, cliquer sur une vignette pour l'éditer. L'ordre du bandeau est l'ordre d'écriture dans l'EPROM.
 
-**Durée** : chaque frame a un nombre de *répétitions* = nombre de balayages complets des 8 lignes. Une répétition occupe 8 octets par EPROM et dure `8 / f_horloge` secondes.
+**Durée** : chaque frame a un nombre de *répétitions* = nombre d'images de 128 octets qu'elle occupe (64 au total). Une répétition dure `128 / f_horloge` secondes.
 
 **Visualiser l'animation** : le lecteur joue la séquence avec les durées réelles calculées à partir de la fréquence d'horloge (réglable dans l'onglet Export, 512 Hz par défaut).
 
@@ -61,27 +61,25 @@ Police : A–Z, 0–9 et `! " # % & ' ( ) * + , - . / : ; = ? @`. Les accents so
 
 ### 2.3 Export EPROM
 
-- **Configuration d'encodage** : affectation EPROM ↔ quadrant, ordre des bits, polarité, ordre des lignes, organisation des adresses, nombre de bits d'adresse pilotés, recopie des adresses hautes, remplissage de la fin de mémoire.
-- **Génération** : jauge de capacité ; l'export est bloqué si l'animation dépasse la mémoire adressable.
-- **Télécharger le ZIP** : `pharmaled_eprom.zip` contient les 4 fichiers `.bin` (8192 octets chacun), un `README.txt` décrivant le format exact utilisé (avec la table des adresses de chaque frame) et le projet `.json`. Chaque fichier peut aussi être téléchargé séparément.
-- **Relecture des binaires** : reconstruit l'image à partir des 4 fichiers générés (décodage inverse) pour vérifier ce que le montage affichera.
-- **Contenu hexadécimal** : visualiseur de chaque image EPROM.
+- **Génération** : jauge de capacité (64 images) ; l'export est bloqué si l'animation dépasse 64 images.
+- **Télécharger le ZIP** : `pharmaled_eprom.zip` contient `pharmaled_2764.bin` (8192 octets), un `README.txt` (format et table des images de chaque frame) et le projet `.json`.
+- **Relecture du binaire** : reconstruit chaque image à partir du fichier généré (décodage inverse).
+- **Contenu hexadécimal** : une image (128 octets) par page, une ligne mémoire par ligne.
 
-Dans Proteus : propriété *Image File* de chaque 27C64 = fichier `.bin` correspondant.
+Dans Proteus : propriété *Image File* de la 2764 = `pharmaled_2764.bin`.
 
 ## 3. Format binaire
 
-Résumé du format par défaut (détails, exemples et procédure de vérification dans [docs/FORMAT_BINAIRE.md](docs/FORMAT_BINAIRE.md)) :
+Résumé (détails et exemple dans [docs/FORMAT_BINAIRE.md](docs/FORMAT_BINAIRE.md)) :
 
 ```
-adresse  = tranche × 8 + ligne          (ligne = Q0–Q2 du 74HC4040 = A0–A2)
-octet    = 8 colonnes du quadrant        D0 = colonne de gauche, 1 = LED allumée
-frame    = R tranches identiques         R = répétitions de la frame
-zone     = 0x0000–0x0FFF parcourue (A0–A11), recopiée en 0x1000–0x1FFF (A12)
-EPROM 1 = U3 = haut-gauche · EPROM 2 = U4 = haut-droite · EPROM 3 = U5 = bas-gauche · EPROM 4 = U6 = bas-droite
+adresse  = F × 128 + m × 16 + j      F = image (A7–A12), m = ligne mémoire (A4–A6), j = octet (A0–A3)
+colonne  = 15 − j                    ligne = (m + 1) mod 8 en haut, + 8 en bas
+octet    = bit 1 vert haut, bit 4 vert bas, autres bits à 0
+frame    = R images identiques       R = répétitions de la frame
 ```
 
-Capacité : 512 tranches de 8 lignes par EPROM, soit par exemple 16 frames de 32 répétitions.
+Capacité : 64 images de 128 octets, soit par exemple 8 frames de 8 répétitions.
 
 ## 4. Architecture
 
@@ -94,7 +92,6 @@ src/
 │   ├── AnimationPlayer     lecteur d'animation (durées réelles)
 │   ├── MatrixCanvas        rendu canvas (vignettes, aperçus)
 │   ├── PatternsView        motifs prédéfinis
-│   ├── EncoderSettings     formulaire de configuration d'encodage
 │   ├── ExportView          export, relecture, hexadécimal
 │   └── …
 ├── hooks/useProject.ts     état de l'application (frames, config, annuler/rétablir)
@@ -103,14 +100,12 @@ src/
     ├── font.ts             police bitmap 5×7
     ├── patterns.ts         générateurs : croix, mot, défilement
     ├── encoder/            ★ MOTEUR D'ENCODAGE, indépendant de l'interface
-    │   ├── config.ts       paramètres du format (à adapter au câblage)
-    │   ├── encode.ts       frames → 4 images EPROM, contrôle de capacité
+    │   ├── encode.ts       format 2764, frames → 8192 octets, contrôle de capacité
     │   ├── decode.ts       décodage inverse (vérification)
-    │   ├── readme.ts       génération du README du ZIP
-    │   └── files.ts        noms des fichiers
+    │   └── readme.ts       génération du README du ZIP
     ├── exporter.ts         création du ZIP (JSZip) et téléchargements
     └── project.ts          sauvegarde / chargement JSON
-tests/encoder.test.ts       tests du moteur (aller-retour sur toutes les configurations)
+tests/encoder.test.ts       tests du moteur (exemple de référence, aller-retour)
 ```
 
-Le dossier `src/lib/encoder` n'importe ni React ni API du navigateur : il peut être réutilisé tel quel dans un script Node. Pour changer le format par défaut, modifier `DEFAULT_ENCODER_CONFIG` dans `src/lib/encoder/config.ts`.
+Le dossier `src/lib/encoder` n'importe ni React ni API du navigateur : il peut être réutilisé tel quel dans un script Node. Le format est défini dans `src/lib/encoder/encode.ts`.

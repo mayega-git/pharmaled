@@ -1,113 +1,79 @@
 import { describe, it, expect } from "vitest";
 import {
-  DEFAULT_ENCODER_CONFIG,
-  EncoderConfig,
+  EPROM_SIZE,
+  IMAGE_BYTES,
+  IMAGE_COUNT,
+  addressOf,
+  decodeImage,
   encodeFrames,
-  decodeSlice,
-  columnsToByte,
   buildReadme,
 } from "@/lib/encoder";
 import { rowsFrom, emptyRows, setPixel } from "@/lib/matrix";
 import { crossRows, scrollFrames, wordFrames, DEFAULT_SCROLL, DEFAULT_WORD } from "@/lib/patterns";
 
-const cfg = DEFAULT_ENCODER_CONFIG;
 const random = (seed: number) => rowsFrom((r, c) => ((r * 31 + c * 17 + seed * 7) * 2654435761) % 5 < 2);
+const memRow = (bin: Uint8Array, F: number, m: number) => Array.from(bin.slice(addressOf(F, m, 0), addressOf(F, m, 16)));
 
-describe("encodage par défaut", () => {
-  it("place le pixel (0,0) sur le bit D0 de l'adresse 0 de l'EPROM 1", () => {
-    const res = encodeFrames([{ rows: setPixel(emptyRows(), 0, 0, true), repeat: 1 }], cfg);
+describe("encodeur EPROM 2764 unique", () => {
+  it("produit exactement 8192 octets, 64 images de 128 octets", () => {
+    const res = encodeFrames([{ rows: emptyRows(), repeat: 1 }]);
     expect(res.ok).toBe(true);
-    expect(res.images).toHaveLength(4);
-    expect(res.images[0].length).toBe(8192);
-    expect(res.images[0][0]).toBe(0x01);
-    expect(res.images[1][0]).toBe(0x00);
+    expect(res.bin.length).toBe(EPROM_SIZE);
+    expect(IMAGE_COUNT * IMAGE_BYTES).toBe(EPROM_SIZE);
   });
 
-  it("place le pixel (15,15) sur D7, ligne 7, EPROM 4 (BD)", () => {
-    const res = encodeFrames([{ rows: setPixel(emptyRows(), 15, 15, true), repeat: 1 }], cfg);
-    expect(res.images[3][7]).toBe(0x80);
-    expect(res.images[3][6]).toBe(0x00);
+  it("adresse = F × 128 + m × 16 + j", () => {
+    expect(addressOf(0, 0, 0)).toBe(0);
+    expect(addressOf(0, 0, 15)).toBe(15);
+    expect(addressOf(0, 7, 15)).toBe(127);
+    expect(addressOf(1, 0, 0)).toBe(128);
+    expect(addressOf(63, 7, 15)).toBe(8191);
   });
 
-  it("répète chaque frame sur N tranches et conserve l'ordre", () => {
-    const a = rowsFrom((r) => r === 0);
-    const b = rowsFrom((r) => r === 1);
-    const res = encodeFrames(
-      [
-        { rows: a, repeat: 2 },
-        { rows: b, repeat: 3 },
-      ],
-      { ...cfg, fillMode: "ETEINT" },
-    );
-    const img = res.images[0];
-    for (let s = 0; s < 2; s++) expect(img[s * 8 + 0]).toBe(0xff);
-    for (let s = 2; s < 5; s++) {
-      expect(img[s * 8 + 0]).toBe(0x00);
-      expect(img[s * 8 + 1]).toBe(0xff);
-    }
-    expect(img[5 * 8 + 1]).toBe(0x00);
-    expect(res.slicesUsed).toBe(5);
+  it("croix pleine : exemple de référence (image 0, lignes mémoire 0 et 4)", () => {
+    const res = encodeFrames([{ rows: crossRows(6, 0), repeat: 64 }]);
+    const h = (xs: number[]) => xs.map((b) => b.toString(16).padStart(2, "0")).join(" ");
+    expect(h(memRow(res.bin, 0, 0))).toBe("10 10 10 10 10 12 12 12 12 12 12 10 10 10 10 10");
+    expect(h(memRow(res.bin, 0, 4))).toBe("02 02 02 02 02 12 12 12 12 12 12 02 02 02 02 02");
   });
 
-  it("recopie la zone 0x000–0xFFF dans 0x1000–0x1FFF (A12 non reliée)", () => {
-    const res = encodeFrames([{ rows: random(1), repeat: 7 }], cfg);
-    for (const img of res.images) expect(Array.from(img.slice(4096))).toEqual(Array.from(img.slice(0, 4096)));
+  it("image fixe : les 64 images sont identiques", () => {
+    const res = encodeFrames([{ rows: random(3), repeat: 1 }]);
+    const first = res.bin.slice(0, IMAGE_BYTES);
+    for (let F = 1; F < IMAGE_COUNT; F++) expect(res.bin.slice(F * IMAGE_BYTES, (F + 1) * IMAGE_BYTES)).toEqual(first);
   });
 
-  it("refuse une animation qui dépasse la capacité", () => {
-    const res = encodeFrames([{ rows: random(1), repeat: 300 }, { rows: random(2), repeat: 300 }], cfg);
+  it("colonnes inversées et lignes décalées d'une", () => {
+    // Ligne 0, colonne 0 (haut-gauche) : ligne mémoire 7, octet j = 15, bit 1.
+    let res = encodeFrames([{ rows: setPixel(emptyRows(), 0, 0, true), repeat: 1 }]);
+    expect(res.bin[addressOf(0, 7, 15)]).toBe(0x02);
+    expect(Array.from(res.bin.slice(0, IMAGE_BYTES)).filter((b) => b).length).toBe(1);
+    // Ligne 9, colonne 15 : ligne mémoire 0, octet j = 0, bit 4.
+    res = encodeFrames([{ rows: setPixel(emptyRows(), 9, 15, true), repeat: 1 }]);
+    expect(res.bin[addressOf(0, 0, 0)]).toBe(0x10);
+  });
+
+  it("seuls les bits 1 et 4 sont utilisés (bits 6 et 7 à 0)", () => {
+    const res = encodeFrames([{ rows: new Array(16).fill(0xffff), repeat: 1 }]);
+    expect(new Set(res.bin)).toEqual(new Set([0x12]));
+  });
+
+  it("décodage inverse = image d'origine, frame par frame", () => {
+    const frames = [0, 1, 2, 3].map((s) => ({ rows: random(s), repeat: 2 }));
+    const res = encodeFrames(frames);
+    expect(res.ok).toBe(true);
+    for (let F = 0; F < IMAGE_COUNT; F++) expect(decodeImage(res.bin, F)).toEqual(frames[Math.floor((F % 8) / 2)].rows);
+  });
+
+  it("refuse une animation de plus de 64 images", () => {
+    const res = encodeFrames([{ rows: emptyRows(), repeat: 40 }, { rows: emptyRows(), repeat: 30 }]);
     expect(res.ok).toBe(false);
-    expect(res.errors.join(" ")).toMatch(/Capacité dépassée/);
-    expect(res.images).toHaveLength(0);
+    expect(res.errors.length).toBeGreaterThan(0);
   });
 
-  it("accepte exactement 512 tranches (4096 octets)", () => {
-    const res = encodeFrames([{ rows: random(1), repeat: 512 }], cfg);
-    expect(res.ok).toBe(true);
-    expect(res.bytesUsed).toBe(4096);
-  });
-
-  it("accepte 8192 octets si les 13 bits d'adresse sont utilisés", () => {
-    const res = encodeFrames([{ rows: random(1), repeat: 1024 }], { ...cfg, addressBits: 13 });
-    expect(res.ok).toBe(true);
-    expect(res.sliceCapacity).toBe(1024);
-  });
-});
-
-describe("aller-retour encodage → décodage pour toutes les configurations", () => {
-  const variants: Partial<EncoderConfig>[] = [];
-  for (const bitOrder of ["D0_GAUCHE", "D7_GAUCHE"] as const)
-    for (const activeLow of [false, true])
-      for (const rowOrder of ["HAUT_EN_PREMIER", "BAS_EN_PREMIER"] as const)
-        for (const addressLayout of ["LIGNE_BITS_BAS", "LIGNE_BITS_HAUTS"] as const)
-          variants.push({ bitOrder, activeLow, rowOrder, addressLayout });
-  variants.push({ quadrantOrder: ["BD", "BG", "HD", "HG"] });
-
-  it.each(variants.map((v) => [JSON.stringify(v), v]))("%s", (_, v) => {
-    const c = { ...cfg, ...(v as Partial<EncoderConfig>), fillMode: "ETEINT" as const };
-    const frames = [0, 1, 2, 3].map((i) => ({ rows: random(i), repeat: i + 1 }));
-    const res = encodeFrames(frames, c);
-    expect(res.ok).toBe(true);
-    for (const p of res.placements)
-      for (let k = 0; k < p.sliceCount; k++)
-        expect(decodeSlice(res.images, p.firstSlice + k, c)).toEqual(frames[p.frameIndex].rows);
-  });
-});
-
-describe("options d'octet", () => {
-  it("D7_GAUCHE inverse l'ordre des bits", () => {
-    expect(columnsToByte(0b00000001, { ...cfg, bitOrder: "D7_GAUCHE" })).toBe(0b10000000);
-  });
-  it("activeLow inverse les bits et remplit avec 0xFF", () => {
-    expect(columnsToByte(0b00000011, { ...cfg, activeLow: true })).toBe(0b11111100);
-    const res = encodeFrames([{ rows: emptyRows(), repeat: 1 }], { ...cfg, activeLow: true, fillMode: "ETEINT" });
-    expect(res.images[0][100]).toBe(0xff);
-  });
-  it("mode REPETER écrit des copies entières", () => {
-    const res = encodeFrames([{ rows: random(3), repeat: 100 }], cfg);
-    expect(res.copies).toBe(5);
-    expect(decodeSlice(res.images, 450, cfg)).toEqual(random(3));
-    expect(decodeSlice(res.images, 505, cfg)).toEqual(emptyRows());
+  it("avertit si la passe ne divise pas 64", () => {
+    expect(encodeFrames([{ rows: emptyRows(), repeat: 3 }]).warnings.length).toBe(1);
+    expect(encodeFrames([{ rows: emptyRows(), repeat: 4 }]).warnings.length).toBe(0);
   });
 });
 
@@ -130,10 +96,10 @@ describe("motifs", () => {
     const right = scrollFrames({ ...DEFAULT_SCROLL, text: "AB", direction: "droite" });
     expect(right).toHaveLength(f.length);
   });
-  it("README décrit la configuration", () => {
-    const frames = [{ rows: crossRows(6, 0), repeat: 32 }];
-    const txt = buildReadme(frames, encodeFrames(frames, cfg), cfg);
-    expect(txt).toMatch(/ACTIVE HAUTE/);
-    expect(txt).toMatch(/eprom1_U3_HG\.bin/);
+  it("README décrit le fichier unique", () => {
+    const frames = [{ rows: crossRows(6, 0), repeat: 64 }];
+    const txt = buildReadme(frames, encodeFrames(frames));
+    expect(txt).toMatch(/pharmaled_2764\.bin/);
+    expect(txt).toMatch(/8192/);
   });
 });

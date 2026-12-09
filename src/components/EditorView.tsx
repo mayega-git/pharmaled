@@ -5,7 +5,8 @@ import LedMatrixEditor from "./LedMatrixEditor";
 import FrameTimeline from "./FrameTimeline";
 import AnimationPlayer from "./AnimationPlayer";
 import RowBytes from "./RowBytes";
-import { ROW_MASK, MATRIX_SIZE, invertRows, mirrorHorizontal, mirrorVertical, shiftRows, emptyRows, countOn } from "@/lib/matrix";
+import { IMAGE_BYTES } from "@/lib/encoder";
+import { MAX_REPEAT, ROW_MASK, MATRIX_SIZE, invertRows, mirrorHorizontal, mirrorVertical, shiftRows, emptyRows, countOn } from "@/lib/matrix";
 import type { ProjectAction, ProjectState } from "@/hooks/useProject";
 
 interface Props {
@@ -56,7 +57,7 @@ export default function EditorView({ state, dispatch }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [dispatch, state.current]);
 
-  const durationMs = ((frame.repeat * 8) / state.clockHz) * 1000;
+  const durationMs = ((frame.repeat * IMAGE_BYTES) / state.clockHz) * 1000;
 
   return (
     <div className="editor-layout">
@@ -145,13 +146,13 @@ export default function EditorView({ state, dispatch }: Props) {
             <input
               type="number"
               min={1}
-              max={512}
+              max={MAX_REPEAT}
               value={frame.repeat}
               onChange={(e) => dispatch({ type: "setRepeat", repeat: Number(e.target.value) })}
             />
           </label>
           <p className="muted small">
-            Occupe {frame.repeat * 8} octets par EPROM · ≈ {durationMs < 1000 ? `${durationMs.toFixed(0)} ms` : `${(durationMs / 1000).toFixed(2)} s`} à{" "}
+            Occupe {frame.repeat} image(s) de 128 octets · ≈ {durationMs < 1000 ? `${durationMs.toFixed(0)} ms` : `${(durationMs / 1000).toFixed(2)} s`} à{" "}
             {state.clockHz} Hz
           </p>
           <button className="btn small" onClick={() => dispatch({ type: "setAllRepeat", repeat: frame.repeat })}>
@@ -163,7 +164,7 @@ export default function EditorView({ state, dispatch }: Props) {
         {activeRow !== null && (
           <section className="panel">
             <h3>Octets générés (ligne L{activeRow + 1})</h3>
-            <RowBytes rows={rows} row={activeRow} cfg={state.encoder} />
+            <RowBytes rows={rows} row={activeRow} />
           </section>
         )}
 

@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { parseProject, serializeProject } from "@/lib/project";
 import { createFrame } from "@/lib/matrix";
-import { DEFAULT_ENCODER_CONFIG } from "@/lib/encoder";
 
-const validJson = () => JSON.parse(serializeProject([createFrame()], DEFAULT_ENCODER_CONFIG, 1000));
+const validJson = () => JSON.parse(serializeProject([createFrame()], 1000));
 
 describe("chargement d'un projet JSON", () => {
   it("utilise 512 Hz (valeur par défaut de l'application) si clockHz est absent", () => {

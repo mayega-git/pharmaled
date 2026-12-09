@@ -1,30 +1,29 @@
-/** Sauvegarde / chargement du projet (frames + configuration) au format JSON. */
+/** Sauvegarde / chargement du projet (frames + horloge) au format JSON. */
 import { Frame, createFrame, clampRepeat } from "./matrix";
-import { DEFAULT_ENCODER_CONFIG, EncoderConfig } from "./encoder";
 
 /** Fréquence d'horloge par défaut (Hz) utilisée pour la prévisualisation des durées. */
 export const DEFAULT_CLOCK_HZ = 512;
 
 export interface ProjectFile {
   format: "pharmaled-projet";
-  version: 1;
+  version: 2;
+  /** repeat = nombre d'images de 128 octets dans l'EPROM 2764. */
   frames: { rows: number[]; repeat: number }[];
-  encoder: EncoderConfig;
   clockHz: number;
 }
 
-export function serializeProject(frames: Frame[], encoder: EncoderConfig, clockHz: number): string {
+export function serializeProject(frames: Frame[], clockHz: number): string {
   const data: ProjectFile = {
     format: "pharmaled-projet",
-    version: 1,
+    version: 2,
     frames: frames.map((f) => ({ rows: f.rows, repeat: f.repeat })),
-    encoder,
     clockHz,
   };
   return JSON.stringify(data, null, 2);
 }
 
-export function parseProject(text: string): { frames: Frame[]; encoder: EncoderConfig; clockHz: number } {
+/** Les anciens fichiers (version 1, avec champ `encoder`) restent lisibles : ce champ est ignoré. */
+export function parseProject(text: string): { frames: Frame[]; clockHz: number } {
   const data = JSON.parse(text) as Partial<ProjectFile>;
   if (
     data.format !== "pharmaled-projet" ||
@@ -36,7 +35,6 @@ export function parseProject(text: string): { frames: Frame[]; encoder: EncoderC
   if (frames.length === 0) frames.push(createFrame());
   return {
     frames,
-    encoder: { ...DEFAULT_ENCODER_CONFIG, ...(data.encoder ?? {}) },
     clockHz: typeof data.clockHz === "number" && data.clockHz > 0 ? data.clockHz : DEFAULT_CLOCK_HZ,
   };
 }

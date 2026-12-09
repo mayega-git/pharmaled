@@ -1,19 +1,14 @@
 /**
- * Export navigateur : ZIP (4 .bin + README + projet JSON) et fichiers isolés.
+ * Export navigateur : ZIP (1 .bin + README + projet JSON) et fichiers isolés.
  */
 import JSZip from "jszip";
-import { EncoderConfig, EncodeResult, binFileName, buildReadme, EncodableFrame } from "./encoder";
+import { BIN_FILE_NAME, EncodeResult, buildReadme, EncodableFrame } from "./encoder";
 
-export async function buildZip(
-  frames: EncodableFrame[],
-  result: EncodeResult,
-  cfg: EncoderConfig,
-  projectJson: string,
-): Promise<Blob> {
+export async function buildZip(frames: EncodableFrame[], result: EncodeResult, projectJson: string): Promise<Blob> {
   if (!result.ok) throw new Error(result.errors.join("\n"));
   const zip = new JSZip();
-  result.images.forEach((img, e) => zip.file(binFileName(e, cfg), img, { binary: true }));
-  zip.file("README.txt", buildReadme(frames, result, cfg));
+  zip.file(BIN_FILE_NAME, result.bin, { binary: true });
+  zip.file("README.txt", buildReadme(frames, result));
   zip.file("projet_pharmaled.json", projectJson);
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
 }

@@ -33,7 +33,7 @@ export function emptyRows(): number[] {
   return new Array(MATRIX_SIZE).fill(0);
 }
 
-export function createFrame(rows: number[] = emptyRows(), repeat = 32): Frame {
+export function createFrame(rows: number[] = emptyRows(), repeat = 8): Frame {
   return { id: newId(), rows: normalizeRows(rows), repeat: clampRepeat(repeat) };
 }
 
@@ -41,9 +41,12 @@ export function cloneFrame(frame: Frame): Frame {
   return { id: newId(), rows: [...frame.rows], repeat: frame.repeat };
 }
 
+/** Répétitions = nombre d'images de 128 octets ; l'EPROM 2764 en contient 64. */
+export const MAX_REPEAT = 64;
+
 export function clampRepeat(n: number): number {
   if (!Number.isFinite(n)) return 1;
-  return Math.max(1, Math.min(512, Math.round(n)));
+  return Math.max(1, Math.min(MAX_REPEAT, Math.round(n)));
 }
 
 export function normalizeRows(rows: number[]): number[] {

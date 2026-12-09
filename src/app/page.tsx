@@ -6,23 +6,22 @@ import ExportView from "@/components/ExportView";
 import { useProject } from "@/hooks/useProject";
 import { parseProject, serializeProject } from "@/lib/project";
 import { downloadBlob } from "@/lib/exporter";
-import { encodeFrames } from "@/lib/encoder";
+import { encodeFrames, IMAGE_COUNT } from "@/lib/encoder";
 
 type Tab = "dessin" | "motifs" | "export";
 
 export default function Home() {
-  const { state, dispatch, resetEncoder } = useProject();
+  const { state, dispatch } = useProject();
   const [tab, setTab] = useState<Tab>("dessin");
   const [message, setMessage] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const used = state.frames.reduce((s, f) => s + f.repeat, 0) * 8;
-  const capacity = 2 ** state.encoder.addressBits;
-  const ok = encodeFrames(state.frames, state.encoder).ok;
+  const used = state.frames.reduce((s, f) => s + f.repeat, 0);
+  const ok = encodeFrames(state.frames).ok;
 
   const save = () =>
     downloadBlob(
-      new Blob([serializeProject(state.frames, state.encoder, state.clockHz)], { type: "application/json" }),
+      new Blob([serializeProject(state.frames, state.clockHz)], { type: "application/json" }),
       "projet_pharmaled.json",
     );
 
@@ -45,7 +44,7 @@ export default function Home() {
           </span>
           <div>
             <h1>PharmaLED</h1>
-            <p>Studio 16×16 · 4 × EPROM 27C64</p>
+            <p>Studio 16×16 · 1 × EPROM 2764</p>
           </div>
         </div>
         <nav className="tabs" role="tablist">
@@ -62,10 +61,10 @@ export default function Home() {
           ))}
         </nav>
         <div className="top-actions">
-          <span className={`pill ${ok ? "ok" : "over"}`} title="Octets utilisés par EPROM / octets parcourus par le compteur">
-            {used} / {capacity} o
+          <span className={`pill ${ok ? "ok" : "over"}`} title="Images utilisées par une passe de l’animation / images de l’EPROM">
+            {used} / {IMAGE_COUNT} images
           </span>
-          <button className="btn small" onClick={() => dispatch({ type: "replaceAll", frames: [{ rows: new Array(16).fill(0), repeat: 32 }] })} title="Nouveau projet (annulable avec Ctrl+Z)">
+          <button className="btn small" onClick={() => dispatch({ type: "replaceAll", frames: [{ rows: new Array(16).fill(0), repeat: 8 }] })} title="Nouveau projet (annulable avec Ctrl+Z)">
             Nouveau
           </button>
           <button className="btn small" onClick={() => fileInput.current?.click()}>
@@ -97,7 +96,7 @@ export default function Home() {
       <main className="content">
         {tab === "dessin" && <EditorView state={state} dispatch={dispatch} />}
         {tab === "motifs" && <PatternsView state={state} dispatch={dispatch} onDone={() => setTab("dessin")} />}
-        {tab === "export" && <ExportView state={state} dispatch={dispatch} resetEncoder={resetEncoder} />}
+        {tab === "export" && <ExportView state={state} dispatch={dispatch} />}
       </main>
 
       <footer className="footer muted small">

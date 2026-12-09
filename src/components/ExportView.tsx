@@ -1,11 +1,10 @@
 "use client";
-/** Onglet « Export EPROM » : configuration, vérification, téléchargement. */
+/** Onglet « Export EPROM » : vérification et téléchargement du fichier unique de l'EPROM 2764. */
 import { useMemo, useState } from "react";
-import EncoderSettings from "./EncoderSettings";
 import CapacityBar from "./CapacityBar";
 import HexViewer from "./HexViewer";
 import MatrixCanvas from "./MatrixCanvas";
-import { binFileName, buildReadme, decodeSlice, encodeFrames, QUADRANT_LABELS } from "@/lib/encoder";
+import { BIN_FILE_NAME, EPROM_SIZE, IMAGE_BYTES, IMAGE_COUNT, buildReadme, decodeImage, encodeFrames } from "@/lib/encoder";
 import { buildZip, downloadBlob, downloadBytes } from "@/lib/exporter";
 import { serializeProject } from "@/lib/project";
 import type { ProjectAction, ProjectState } from "@/hooks/useProject";
@@ -13,27 +12,22 @@ import type { ProjectAction, ProjectState } from "@/hooks/useProject";
 interface Props {
   state: ProjectState;
   dispatch: (a: ProjectAction) => void;
-  resetEncoder: () => void;
 }
 
-export default function ExportView({ state, dispatch, resetEncoder }: Props) {
-  const cfg = state.encoder;
+export default function ExportView({ state, dispatch }: Props) {
   const frames = state.frames;
-  const result = useMemo(() => encodeFrames(frames, cfg), [frames, cfg]);
-  const [slice, setSlice] = useState(0);
+  const result = useMemo(() => encodeFrames(frames), [frames]);
+  const [image, setImage] = useState(0);
   const [busy, setBusy] = useState(false);
-  const names = [0, 1, 2, 3].map((e) => binFileName(e, cfg));
 
-  const decoded = useMemo(
-    () => (result.ok ? decodeSlice(result.images, Math.min(slice, result.sliceCapacity - 1), cfg) : null),
-    [result, slice, cfg],
-  );
-  const sliceOwner = result.placements.find((p) => slice >= p.firstSlice && slice < p.firstSlice + p.sliceCount);
+  const decoded = useMemo(() => (result.ok ? decodeImage(result.bin, image) : null), [result, image]);
+  const pass = result.imagesUsed > 0 ? image % result.imagesUsed : 0;
+  const owner = result.placements.find((p) => pass >= p.firstImage && pass < p.firstImage + p.imageCount);
 
   const exportZip = async () => {
     setBusy(true);
     try {
-      const blob = await buildZip(frames, result, cfg, serializeProject(frames, cfg, state.clockHz));
+      const blob = await buildZip(frames, result, serializeProject(frames, state.clockHz));
       downloadBlob(blob, "pharmaled_eprom.zip");
     } finally {
       setBusy(false);
@@ -43,13 +37,18 @@ export default function ExportView({ state, dispatch, resetEncoder }: Props) {
   return (
     <div className="export-layout">
       <div className="export-col">
-        <div className="assumption-banner" role="note">
-          <b>⚠ Format à vérifier sur votre montage.</b> Le format par défaut est déduit du schéma Proteus du rapport :
-          compteur 74HC4040 Q0–Q2 → 74HC138 et A0–A2, Q3–Q11 → A3–A11, A12 non reliée, D0–D7 → colonnes,
-          U3/U4/U5/U6 → quadrants haut-gauche / haut-droite / bas-gauche / bas-droite. La polarité, le sens des colonnes
-          et l’ordre des lignes n’ont pas pu être confirmés : testez d’abord en simulation et ajustez ci-dessous.
-        </div>
-        <EncoderSettings cfg={cfg} onChange={(patch) => dispatch({ type: "encoder", patch })} onReset={resetEncoder} />
+        <section className="panel">
+          <h3>Format du fichier</h3>
+          <p className="small">
+            Une seule EPROM 2764 pour tout le panneau : {EPROM_SIZE} octets = {IMAGE_COUNT} images de {IMAGE_BYTES} octets.
+          </p>
+          <ul className="small">
+            <li>adresse = F × 128 + m × 16 + j (F = image sur A7–A12, m = ligne mémoire sur A4–A6, j = octet sur A0–A3)</li>
+            <li>colonne affichée = 15 − j (l’octet j = 0 part en premier dans les 74HC595)</li>
+            <li>ligne mémoire m → ligne (m + 1) mod 8 en haut et cette ligne + 8 en bas</li>
+            <li>octet : bit 1 = vert haut, bit 4 = vert bas (bits 0/2 et 3/5 = rouge/bleu, à 0 ; bits 6 et 7 à 0)</li>
+          </ul>
+        </section>
         <section className="panel">
           <h3>Horloge (prévisualisation uniquement)</h3>
           <label className="field">
@@ -57,8 +56,8 @@ export default function ExportView({ state, dispatch, resetEncoder }: Props) {
             <input type="number" min={1} value={state.clockHz} onChange={(e) => dispatch({ type: "clock", hz: Number(e.target.value) })} />
           </label>
           <p className="muted small">
-            Sert à calculer la durée réelle des frames dans les aperçus (durée = répétitions × 8 / fréquence). N’influence
-            pas les fichiers générés.
+            Sert à calculer la durée réelle des frames dans les aperçus (durée = répétitions × {IMAGE_BYTES} / fréquence).
+            N’influence pas le fichier généré.
           </p>
         </section>
       </div>
@@ -66,11 +65,10 @@ export default function ExportView({ state, dispatch, resetEncoder }: Props) {
       <div className="export-col">
         <section className="panel">
           <h3>Génération</h3>
-          <CapacityBar used={result.bytesUsed} capacity={result.bytesAddressable} />
+          <CapacityBar used={result.imagesUsed} capacity={IMAGE_COUNT} />
           <p className="muted small">
-            {frames.length} frame(s) · {result.slicesUsed} / {result.sliceCapacity} tranches · taille de chaque fichier :{" "}
-            {cfg.epromSize} octets (27C64)
-            {result.ok && cfg.fillMode === "REPETER" && <> · {result.copies} copie(s) de l’animation en mémoire</>}
+            {frames.length} frame(s) · {result.imagesUsed} / {IMAGE_COUNT} images · taille du fichier : {EPROM_SIZE} octets (2764)
+            {result.ok && <> · {result.copies} passe(s) de l’animation en mémoire</>}
           </p>
           {result.errors.map((e, i) => (
             <p key={i} className="error-text">
@@ -84,20 +82,19 @@ export default function ExportView({ state, dispatch, resetEncoder }: Props) {
           ))}
           <div className="btn-row">
             <button className="btn primary big" onClick={exportZip} disabled={!result.ok || busy}>
-              ⬇ Télécharger le ZIP (4 .bin + README)
+              ⬇ Télécharger le ZIP (.bin + README)
             </button>
           </div>
           <div className="file-list">
-            {result.ok &&
-              result.images.map((img, e) => (
-                <button key={e} className="btn small" onClick={() => downloadBytes(img, names[e])}>
-                  {names[e]} <span className="muted">· {QUADRANT_LABELS[cfg.quadrantOrder[e]]}</span>
-                </button>
-              ))}
+            {result.ok && (
+              <button className="btn small" onClick={() => downloadBytes(result.bin, BIN_FILE_NAME)}>
+                {BIN_FILE_NAME}
+              </button>
+            )}
             {result.ok && (
               <button
                 className="btn small"
-                onClick={() => downloadBlob(new Blob([buildReadme(frames, result, cfg)], { type: "text/plain;charset=utf-8" }), "README.txt")}
+                onClick={() => downloadBlob(new Blob([buildReadme(frames, result)], { type: "text/plain;charset=utf-8" }), "README.txt")}
               >
                 README.txt
               </button>
@@ -107,22 +104,19 @@ export default function ExportView({ state, dispatch, resetEncoder }: Props) {
 
         {result.ok && decoded && (
           <section className="panel">
-            <h3>Relecture des binaires</h3>
-            <p className="muted small">
-              Image reconstruite à partir des 4 fichiers générés (décodage inverse), tranche par tranche, comme le verrait le
-              montage avec cette configuration.
-            </p>
+            <h3>Relecture du binaire</h3>
+            <p className="muted small">Image reconstruite à partir du fichier généré (décodage inverse), image par image.</p>
             <div className="readback">
               <MatrixCanvas rows={decoded} size={160} showQuadrants />
               <div>
                 <label className="field">
-                  Tranche {slice} / {result.sliceCapacity - 1}
-                  <input type="range" min={0} max={result.sliceCapacity - 1} value={slice} onChange={(e) => setSlice(Number(e.target.value))} />
+                  Image {image} / {IMAGE_COUNT - 1}
+                  <input type="range" min={0} max={IMAGE_COUNT - 1} value={image} onChange={(e) => setImage(Number(e.target.value))} />
                 </label>
                 <p className="mono small">
-                  Compteur {slice * 8}–{slice * 8 + 7}
+                  Adresses {image * IMAGE_BYTES}–{image * IMAGE_BYTES + IMAGE_BYTES - 1}
                   <br />
-                  {sliceOwner ? `Frame ${sliceOwner.frameIndex + 1}` : slice < result.slicesUsed ? "" : cfg.fillMode === "REPETER" ? "Copie / remplissage" : "Remplissage"}
+                  {owner ? `Frame ${owner.frameIndex + 1}` : ""}
                 </p>
               </div>
             </div>
@@ -132,7 +126,7 @@ export default function ExportView({ state, dispatch, resetEncoder }: Props) {
         {result.ok && (
           <section className="panel">
             <h3>Contenu hexadécimal</h3>
-            <HexViewer images={result.images} names={names} />
+            <HexViewer bin={result.bin} />
           </section>
         )}
       </div>

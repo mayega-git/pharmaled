@@ -1,10 +1,11 @@
 "use client";
 /**
  * Lecteur d'animation : affiche les frames avec leur durée réelle
- * (répétitions × 8 coups d'horloge / fréquence d'horloge).
+ * (répétitions × 128 coups d'horloge / fréquence d'horloge).
  */
 import { useEffect, useRef, useState } from "react";
 import MatrixCanvas from "./MatrixCanvas";
+import { IMAGE_BYTES } from "@/lib/encoder";
 
 export interface PlayableFrame {
   rows: number[];
@@ -21,7 +22,7 @@ interface Props {
 }
 
 export function frameDurationMs(repeat: number, clockHz: number, speed = 1): number {
-  return ((repeat * 8) / clockHz) * 1000 / speed;
+  return ((repeat * IMAGE_BYTES) / clockHz) * 1000 / speed;
 }
 
 export default function AnimationPlayer({ frames, clockHz, size = 200, autoPlay = false, onFrame, compact }: Props) {
